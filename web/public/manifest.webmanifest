@@ -1,0 +1,17 @@
+{
+  "name": "InventarioQR - Gestión de Activos y Mantenimiento",
+  "short_name": "InventarioQR",
+  "description": "Control de inventario, códigos QR y mantenimiento preventivo de equipos",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

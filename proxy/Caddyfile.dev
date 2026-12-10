@@ -1,0 +1,31 @@
+{
+	auto_https disable_redirects
+}
+
+(app_routes) {
+	encode gzip
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self)"
+	}
+
+	@backend path /api/* /hangfire* /health* /openapi* /scalar*
+	handle @backend {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}
+
+:80 {
+	import app_routes
+}
+
+https://localhost:443, https://127.0.0.1:443 {
+	tls internal
+	import app_routes
+}

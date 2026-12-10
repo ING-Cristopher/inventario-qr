@@ -1,0 +1,25 @@
+services:
+  db:
+    restart: unless-stopped
+    mem_limit: 512m
+
+  api:
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__AutoMigrate: "false"
+      Database__SeedDefaultUsers: "false"
+      Database__SeedSampleData: "false"
+
+  web:
+    restart: unless-stopped
+    mem_limit: 128m
+
+  proxy:
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    volumes:
+      - ./proxy/Caddyfile.prod:/etc/caddy/Caddyfile:ro

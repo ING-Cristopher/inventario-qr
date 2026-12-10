@@ -1,0 +1,90 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-inventario_qr}
+      POSTGRES_USER: ${POSTGRES_USER:-inventario_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD es requerido}
+      TZ: UTC
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_net
+
+  api:
+    build:
+      context: ./src
+      dockerfile: Inventory.Api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-inventario_qr};Username=${POSTGRES_USER:-inventario_user};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD es requerido}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY es requerido}
+      Jwt__Issuer: ${JWT_ISSUER:-InventarioQR}
+      Jwt__Audience: ${JWT_AUDIENCE:-InventarioQR.Web}
+      App__PublicBaseUrl: ${APP_PUBLIC_BASE_URL:-http://localhost:8090}
+      Storage__UploadsPath: /app/uploads
+      Smtp__Host: ${SMTP_HOST:-mailpit}
+      Smtp__Port: ${SMTP_PORT:-1025}
+      Smtp__UseSsl: ${SMTP_USE_SSL:-false}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__FromAddress: ${SMTP_FROM:-alertas@empresa.local}
+      Smtp__FromName: ${SMTP_FROM_NAME:-InventarioQR Alertas}
+      Database__SeedDefaultUsers: ${SEED_DEFAULT_USERS:-true}
+      Cors__AllowedOrigins__0: ${APP_PUBLIC_BASE_URL:-http://localhost:8090}
+    volumes:
+      - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - app_net
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile.prod
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_net
+
+  proxy:
+    image: caddy:2-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    ports:
+      - "${APP_HTTP_PORT:-8090}:80"
+      - "${APP_HTTPS_PORT:-8443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - app_net
+
+networks:
+  app_net:
+    driver: bridge
+
+volumes:
+  pg_data:
+  uploads_data:
+  caddy_data:
+  caddy_config:

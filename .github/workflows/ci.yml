@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (.NET 10 Build & Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore InventarioQR.sln
+
+      - name: Build
+        run: dotnet build InventarioQR.sln --configuration Release --no-restore
+
+      - name: Test (Unit + Testcontainers PostgreSQL)
+        run: dotnet test InventarioQR.sln --configuration Release --no-build --verbosity normal
+
+  frontend:
+    name: Frontend (Vitest, TypeScript & Vite Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Vitest
+        run: npm run test
+
+      - name: TypeScript check & production build
+        run: npm run build
+
+  docker:
+    name: Docker Compose Config & Images
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Compose configurations
+        env:
+          POSTGRES_PASSWORD: ci-validation-only-password
+          JWT_SIGNING_KEY: ci-validation-only-signing-key-with-more-than-48-chars
+        run: |
+          docker compose -f compose.yml -f compose.dev.yml config >/dev/null
+          docker compose -f compose.yml -f compose.prod.yml config >/dev/null
+
+      - name: Build API and Web production images
+        env:
+          POSTGRES_PASSWORD: ci-validation-only-password
+          JWT_SIGNING_KEY: ci-validation-only-signing-key-with-more-than-48-chars
+        run: docker compose -f compose.yml -f compose.prod.yml build api web
